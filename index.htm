@@ -1,0 +1,331 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OKULEH PRO 102 APP</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef3f8;font-family:Arial,sans-serif;color:#172033}
+header{background:#063b79;color:white;text-align:center;padding:22px 10px}
+header h2{margin:0}
+header p{color:#b9f5d0;margin-bottom:0}
+.container{max-width:650px;margin:20px auto;padding:12px}
+.card{background:white;padding:17px;margin-bottom:15px;border-radius:12px;box-shadow:0 2px 8px #0001}
+h3{color:#0755a0;margin-top:0}
+input{width:100%;padding:13px;margin:7px 0;border:1px solid #ccd5df;border-radius:7px;font-size:16px}
+button{background:#087b43;color:white;border:0;padding:12px 16px;border-radius:7px;cursor:pointer;margin-top:8px}
+.full{width:100%}
+.contact{padding:12px;border-bottom:1px solid #ddd}
+.small{font-size:11px;color:#64748b;margin-top:5px}
+#chatArea{display:none}
+#messages{height:330px;overflow-y:auto;background:#e8eef3;padding:12px;border-radius:8px}
+.message{padding:11px;margin:9px 0;border-radius:10px;max-width:88%;overflow-wrap:anywhere}
+.mine{background:#d1f5df;margin-left:auto}
+.received{background:white;margin-right:auto}
+.status{font-size:11px;color:#526477;margin-top:7px}
+#status{font-size:13px;color:#087b43}
+.notice{font-size:13px;line-height:1.5;color:#64748b}
+</style>
+</head>
+
+<body>
+<header>
+<h2>OKULEH PRO 102 APP</h2>
+<p>COMMUNICATION WITHOUT BOUNDARIES</p>
+<small>TEXT COMMUNICATION PROTOTYPE</small>
+</header>
+
+<div class="container">
+
+<section class="card">
+<h3>My Profile</h3>
+<input id="myName" placeholder="Your full name">
+<input id="myPhone" type="tel" placeholder="Your phone number">
+<button class="full" onclick="saveProfile()">Save My Profile</button>
+<p id="profileStatus" class="notice"></p>
+</section>
+
+<section class="card">
+<h3>Add Contact</h3>
+<input id="contactName" placeholder="Contact name">
+<input id="contactPhone" type="tel" placeholder="Contact phone number">
+<button class="full" onclick="addContact()">Save Contact</button>
+</section>
+
+<section class="card">
+<h3>My Contacts</h3>
+<div id="contactsList">No contacts yet.</div>
+</section>
+
+<section class="card" id="chatArea">
+<h3 id="chatTitle">Conversation</h3>
+<div id="messages"></div>
+
+<input id="messageInput" placeholder="Write your message...">
+<button class="full" onclick="sendMessage()">Send Message</button>
+<button class="full" style="background:#64748b" onclick="closeChat()">Close Chat</button>
+</section>
+
+<section class="card">
+<h3>About This Version</h3>
+<p class="notice">
+This is a local software prototype. Messages are stored on this device only.
+A displayed local message is not proof of delivery to another phone.
+Real offline communication will require compatible radio equipment and network infrastructure.
+</p>
+</section>
+
+<p id="status"></p>
+</div>
+
+<script>
+"use strict";
+
+const PROFILE_KEY="op102_phone_profile";
+const CONTACTS_KEY="op102_phone_contacts";
+const MESSAGES_KEY="op102_phone_messages";
+
+let profile={};
+let contacts=[];
+let messages={};
+let activePhone=null;
+
+function normalizePhone(phone){
+ return phone.replace(/[\s()-]/g,"");
+}
+
+function validPhone(phone){
+ return /^\+?[0-9]{7,15}$/.test(phone);
+}
+
+function saveStorage(key,value){
+ try{
+  localStorage.setItem(key,JSON.stringify(value));
+  return true;
+ }catch(error){
+  alert("Could not save. Check browser storage.");
+  return false;
+ }
+}
+
+function loadData(){
+ try{
+  profile=JSON.parse(localStorage.getItem(PROFILE_KEY)||"{}");
+  contacts=JSON.parse(localStorage.getItem(CONTACTS_KEY)||"[]");
+  messages=JSON.parse(localStorage.getItem(MESSAGES_KEY)||"{}");
+
+  if(!Array.isArray(contacts))contacts=[];
+  if(!messages||typeof messages!=="object"||Array.isArray(messages))messages={};
+
+ }catch(error){
+  profile={};contacts=[];messages={};
+ }
+
+ document.getElementById("myName").value=profile.name||"";
+ document.getElementById("myPhone").value=profile.phone||"";
+
+ if(profile.name){
+  document.getElementById("profileStatus").textContent=
+   "Profile saved: "+profile.name;
+ }
+
+ displayContacts();
+}
+
+function saveProfile(){
+ const name=document.getElementById("myName").value.trim();
+ const phone=normalizePhone(document.getElementById("myPhone").value);
+
+ if(!name||!validPhone(phone)){
+  alert("Enter your name and a valid phone number.");
+  return;
+ }
+
+ profile={name,phone};
+
+ if(saveStorage(PROFILE_KEY,profile)){
+  document.getElementById("profileStatus").textContent="Profile saved successfully.";
+  showStatus("Profile saved.");
+ }
+}
+
+function addContact(){
+ const name=document.getElementById("contactName").value.trim();
+ const phone=normalizePhone(document.getElementById("contactPhone").value);
+
+ if(!profile.phone){
+  alert("Save your profile first.");
+  return;
+ }
+ if(!name||!validPhone(phone)){
+  alert("Enter a contact name and valid phone number.");
+  return;
+ }
+ if(phone===profile.phone){
+  alert("You cannot add your own number.");
+  return;
+ }
+ if(contacts.some(c=>c.phone===phone)){
+  alert("This contact already exists.");
+  return;
+ }
+
+ contacts.push({name,phone});
+
+ if(!saveStorage(CONTACTS_KEY,contacts)){
+  contacts.pop();
+  return;
+ }
+
+ document.getElementById("contactName").value="";
+ document.getElementById("contactPhone").value="";
+ displayContacts();
+ showStatus("Contact saved.");
+}
+
+function displayContacts(){
+ const list=document.getElementById("contactsList");
+ list.innerHTML="";
+
+ if(!contacts.length){
+  list.textContent="No contacts yet.";
+  return;
+ }
+
+ contacts.forEach(contact=>{
+  const item=document.createElement("div");
+  item.className="contact";
+
+  const name=document.createElement("strong");
+  name.textContent=contact.name;
+
+  const number=document.createElement("div");
+  number.className="small";
+  number.textContent=contact.phone;
+
+  const button=document.createElement("button");
+  button.textContent="Open Conversation";
+  button.onclick=()=>openChat(contact.phone);
+
+  item.append(name,number,button);
+  list.appendChild(item);
+ });
+}
+
+function openChat(phone){
+ const contact=contacts.find(c=>c.phone===phone);
+ if(!contact)return;
+
+ activePhone=phone;
+
+ if(!Array.isArray(messages[phone])){
+  messages[phone]=[];
+  saveStorage(MESSAGES_KEY,messages);
+ }
+
+ document.getElementById("chatTitle").textContent=
+  "Conversation with "+contact.name;
+
+ document.getElementById("chatArea").style.display="block";
+ displayMessages();
+ document.getElementById("messageInput").focus();
+}
+
+function sendMessage(){
+ if(!activePhone||!profile.phone){
+  alert("Save your profile and open a contact first.");
+  return;
+ }
+
+ const input=document.getElementById("messageInput");
+ const text=input.value.trim();
+
+ if(!text)return;
+
+ const message={
+  id:Date.now().toString()+"-"+Math.random().toString(36).slice(2,8),
+  sender:profile.phone,
+  receiver:activePhone,
+  text:text,
+  time:new Date().toLocaleString(),
+  status:"Saved locally — not delivered"
+ };
+
+ if(!Array.isArray(messages[activePhone])){
+  messages[activePhone]=[];
+ }
+
+ messages[activePhone].push(message);
+
+ if(!saveStorage(MESSAGES_KEY,messages)){
+  messages[activePhone].pop();
+  return;
+ }
+
+ input.value="";
+ displayMessages();
+ showStatus("Message saved on this device only.");
+}
+
+function displayMessages(){
+ const area=document.getElementById("messages");
+ area.innerHTML="";
+
+ const conversation=messages[activePhone]||[];
+
+ if(!conversation.length){
+  area.textContent="No messages yet.";
+  return;
+ }
+
+ conversation.forEach(message=>{
+  const outgoing=message.sender===profile.phone;
+
+  const bubble=document.createElement("div");
+  bubble.className="message "+(outgoing?"mine":"received");
+
+  const direction=document.createElement("strong");
+  direction.textContent=outgoing?"You":"Received message";
+
+  const content=document.createElement("div");
+  content.textContent=message.text;
+
+  const sender=document.createElement("div");
+  sender.className="small";
+  sender.textContent="From: "+message.sender+" | To: "+message.receiver;
+
+  const time=document.createElement("div");
+  time.className="small";
+  time.textContent=message.time;
+
+  const status=document.createElement("div");
+  status.className="status";
+  status.textContent=message.status||"Saved locally";
+
+  bubble.append(direction,content,sender,time,status);
+  area.appendChild(bubble);
+ });
+
+ area.scrollTop=area.scrollHeight;
+}
+
+function closeChat(){
+ activePhone=null;
+ document.getElementById("chatArea").style.display="none";
+}
+
+function showStatus(text){
+ document.getElementById("status").textContent=text;
+}
+
+document.getElementById("messageInput").addEventListener("keydown",event=>{
+ if(event.key==="Enter")sendMessage();
+});
+
+loadData();
+</script>
+</body>
+</html>
